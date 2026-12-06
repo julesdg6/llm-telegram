@@ -1,16 +1,18 @@
 <?xml version="1.0"?>
 <Container version="2">
-  <Name>ollama-telegram</Name>
-  <Repository>ghcr.io/julesdg6/ollama-telegram:latest</Repository>
+  <Name>llm-telegram</Name>
+  <Repository>ghcr.io/julesdg6/llm-telegram:latest</Repository>
   <Registry>https://ghcr.io</Registry>
   <Network>bridge</Network>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
-  <Support>https://github.com/julesdg6/ollama-telegram</Support>
-  <Project>https://github.com/julesdg6/ollama-telegram</Project>
+  <Support>https://github.com/julesdg6/llm-telegram</Support>
+  <Project>https://github.com/julesdg6/llm-telegram</Project>
   <Overview>Telegram bot that lets you chat with your local LLM via Ollama.</Overview>
   <Category>Tools:</Category>
-  <Icon>https://raw.githubusercontent.com/julesdg6/ollama-telegram/main/res/github/ollama-telegram-readme.png</Icon>
+  <Icon>https://raw.githubusercontent.com/julesdg6/llm-telegram/main/res/github/llm-telegram-readme.png</Icon>
+  <Config Name="Bot Data" Target="/data" Default="/mnt/user/appdata/llm-telegram" Mode="rw" Description="Persistent SQLite database for this bot." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/llm-telegram</Config>
+  <Config Name="Database Path" Target="DB_PATH" Default="/data/users.db" Mode="" Description="SQLite database path inside the container." Type="Variable" Display="advanced" Required="false" Mask="false">/data/users.db</Config>
   <Config Name="Telegram Bot Token" Target="TOKEN" Default="" Mode="" Description="Your Telegram bot token from @BotFather." Type="Variable" Display="always" Required="true" Mask="true"></Config>
   <Config Name="Admin IDs" Target="ADMIN_IDS" Default="" Mode="" Description="Comma-separated Telegram user IDs with admin access (can change model and control the bot). Example: 1234567890,0987654321" Type="Variable" Display="always" Required="true" Mask="false"></Config>
   <Config Name="User IDs" Target="USER_IDS" Default="" Mode="" Description="Comma-separated Telegram user IDs allowed to chat with the bot. Example: 1234567890,0987654321" Type="Variable" Display="always" Required="true" Mask="false"></Config>

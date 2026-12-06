@@ -11,6 +11,7 @@ from functools import wraps
 from urllib.parse import urlparse
 from dotenv import load_dotenv
 load_dotenv()
+db_path = os.getenv("DB_PATH", "users.db")
 token = os.getenv("TOKEN")
 allowed_ids = list(map(int, filter(None, os.getenv("USER_IDS", "").split(","))))
 admin_ids = list(map(int, filter(None, os.getenv("ADMIN_IDS", "").split(","))))
@@ -61,7 +62,7 @@ async def manage_model(action: str, model_name: str):
             return None
 
 def add_system_prompt(user_id, prompt, is_global):
-    conn = sqlite3.connect('users.db')
+    conn = sqlite3.connect(db_path)
     c = conn.cursor()
     c.execute("INSERT INTO system_prompts (user_id, prompt, is_global) VALUES (?, ?, ?)",
               (user_id, prompt, is_global))
@@ -69,7 +70,7 @@ def add_system_prompt(user_id, prompt, is_global):
     conn.close()
 
 def get_system_prompts(user_id=None, is_global=None):
-    conn = sqlite3.connect('users.db')
+    conn = sqlite3.connect(db_path)
     c = conn.cursor()
     query = "SELECT * FROM system_prompts WHERE 1=1"
     params = []
@@ -88,7 +89,7 @@ def get_system_prompts(user_id=None, is_global=None):
     return prompts
 
 def delete_ystem_prompt(prompt_id):
-    conn = sqlite3.connect('users.db')
+    conn = sqlite3.connect(db_path)
     c = conn.cursor()
     c.execute("DELETE FROM system_prompts WHERE id = ?", (prompt_id,))
     conn.commit()
@@ -170,7 +171,7 @@ async def generate(payload: dict, modelname: str, prompt: str):
             raise
 
 def load_allowed_ids_from_db():
-    conn = sqlite3.connect('users.db')
+    conn = sqlite3.connect(db_path)
     c = conn.cursor()
     c.execute("SELECT id FROM users")
     user_ids = [row[0] for row in c.fetchall()]
@@ -180,7 +181,7 @@ def load_allowed_ids_from_db():
 
 
 def get_all_users_from_db():
-    conn = sqlite3.connect('users.db')
+    conn = sqlite3.connect(db_path)
     c = conn.cursor()
     c.execute("SELECT id, name FROM users")
     users = c.fetchall()
@@ -188,7 +189,7 @@ def get_all_users_from_db():
     return users
 
 def remove_user_from_db(user_id):
-    conn = sqlite3.connect('users.db')
+    conn = sqlite3.connect(db_path)
     c = conn.cursor()
     c.execute("DELETE FROM users WHERE id = ?", (user_id,))
     removed = c.rowcount > 0

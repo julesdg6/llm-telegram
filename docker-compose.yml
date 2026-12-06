@@ -1,34 +1,25 @@
-# WORK IN PROGRESS
-version: '3.8'
+name: llm-telegram
+
 services:
-  ollama-tg:
+  bot:
     build: .
-    container_name: ollama-tg
-    restart: on-failure
-    env_file:
-      - ./.env
+    image: llm-telegram:local
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_PATH: /data/users.db
+    extra_hosts:
+      - host.docker.internal:host-gateway
     volumes:
-      - ollama-tg:/code/  # Mounting a volume for SQLite database
+      - bot-data:/data
 
-  ollama-api:
+  ollama:
+    profiles: [bundled-ollama]
     image: ollama/ollama:latest
-    container_name: ollama-server
+    restart: unless-stopped
     volumes:
-      - ./ollama:/root/.ollama
-    
-    # Uncomment to enable NVIDIA GPU
-    # Otherwise runs on CPU only:
+      - ollama-data:/root/.ollama
 
-    # deploy:
-    #   resources:
-    #     reservations:
-    #       devices:
-    #         - driver: nvidia
-    #           count: all
-    #           capabilities: [gpu]
-
-    restart: always
-    ports:
-      - '11434:11434'
 volumes:
-  ollama-tg:
+  bot-data:
+  ollama-data:

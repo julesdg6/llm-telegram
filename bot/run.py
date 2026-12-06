@@ -50,7 +50,7 @@ CHAT_TYPE_GROUP = "group"
 CHAT_TYPE_SUPERGROUP = "supergroup"
 
 def init_db():
-    conn = sqlite3.connect('users.db')
+    conn = sqlite3.connect(db_path)
     c = conn.cursor()
     c.execute('''CREATE TABLE IF NOT EXISTS users
                  (id INTEGER PRIMARY KEY, name TEXT)''')
@@ -72,14 +72,14 @@ def init_db():
     conn.close()
 
 def register_user(user_id, user_name):
-    conn = sqlite3.connect('users.db')
+    conn = sqlite3.connect(db_path)
     c = conn.cursor()
     c.execute("INSERT OR REPLACE INTO users VALUES (?, ?)", (user_id, user_name))
     conn.commit()
     conn.close()
 
 def save_chat_message(user_id, role, content):
-    conn = sqlite3.connect('users.db')
+    conn = sqlite3.connect(db_path)
     c = conn.cursor()
     c.execute("INSERT INTO chats (user_id, role, content) VALUES (?, ?, ?)",
               (user_id, role, content))
@@ -220,7 +220,7 @@ async def about_callback_handler(query: types.CallbackQuery):
     global modelname
     await bot.send_message(
         chat_id=query.message.chat.id,
-        text=f"<b>Your LLMs</b>\nCurrently using: <code>{modelname}</code>\nDefault in .env: <code>{dotenv_model}</code>\nThis project is under <a href='https://github.com/ruecat/ollama-telegram/blob/main/LICENSE'>MIT License.</a>\n<a href='https://github.com/ruecat/ollama-telegram'>Source Code</a>",
+        text=f"<b>Your LLMs</b>\nCurrently using: <code>{modelname}</code>\nDefault in .env: <code>{dotenv_model}</code>\nThis project is under <a href='https://github.com/julesdg6/llm-telegram/blob/main/LICENSE'>MIT License.</a>\n<a href='https://github.com/julesdg6/llm-telegram'>Source Code</a>",
         parse_mode=ParseMode.HTML,
         disable_web_page_preview=True,
     )

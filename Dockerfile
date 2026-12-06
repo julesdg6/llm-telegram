@@ -1,9 +1,9 @@
 FROM python:3.12-alpine
 
 LABEL \
-  org.opencontainers.image.title="ollama-telegram" \
+  org.opencontainers.image.title="llm-telegram" \
   org.opencontainers.image.description="Telegram bot that lets you chat with your local LLM via Ollama" \
-  org.opencontainers.image.source="https://github.com/julesdg6/ollama-telegram"
+  org.opencontainers.image.source="https://github.com/julesdg6/llm-telegram"
 
 ARG APPHOMEDIR=code
 ARG USERNAME=user
@@ -20,7 +20,8 @@ COPY ./bot /${APPHOMEDIR}
 RUN \
     addgroup -g "$USER_GID" "$USERNAME" \
     && adduser --disabled-password -u "$USER_UID" -G "$USERNAME" -h /"$APPHOMEDIR" "$USERNAME" \
-    && chown "$USERNAME:$USERNAME" -R /"$APPHOMEDIR"
+    && mkdir /data \
+    && chown "$USERNAME:$USERNAME" -R /"$APPHOMEDIR" /data
 
 # Install dependency packages, upgrade pip and then install requirements
 RUN \
