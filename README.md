@@ -1,12 +1,20 @@
 # llm-telegram
 
-A Telegram bot for chatting with models served by Ollama. This project is an independent continuation of [julesdg6/ollama-telegram](https://github.com/julesdg6/ollama-telegram), which was itself forked from [rikkichy/ollama-telegram](https://github.com/rikkichy/ollama-telegram). It keeps the original MIT license and commit history.
+A Telegram bot for local or remote OpenAI-compatible chat APIs, including [llama.cpp's server](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md). It supports private and group chats, model selection, text and image prompts, saved system prompts, and a user allowlist.
 
-The bot supports private and group chats, model selection, text and image prompts, saved system prompts, and a user allowlist.
+## Run with llama.cpp
+
+Start `llama-server` with a chat model. For example:
+
+```sh
+llama-server -m /path/to/model.gguf --host 0.0.0.0 --port 8080
+```
+
+Check that the endpoint responds at `http://localhost:8080/v1/models`. Use a vision-capable model for photos. If the bot runs in Docker, the server must listen on an address reachable from the container; bind to `0.0.0.0` only on a trusted network.
 
 ## Run with Docker Compose
 
-You need Docker Compose, a Telegram token from [BotFather](https://core.telegram.org/bots#6-botfather), and an Ollama server with the model you select already pulled.
+You need Docker Compose and a Telegram token from [BotFather](https://core.telegram.org/bots#6-botfather).
 
 ```sh
 git clone https://github.com/julesdg6/llm-telegram.git
@@ -14,25 +22,14 @@ cd llm-telegram
 cp .env.example .env
 ```
 
-Set `TOKEN`, `ADMIN_IDS`, `USER_IDS`, `INITMODEL`, and `OLLAMA_BASE_URL` in `.env`. The example uses `host.docker.internal` to reach Ollama on the Docker host. Then build and run this project's own image:
+Set `TOKEN`, `ADMIN_IDS`, and `USER_IDS` in `.env`. Set `API_BASE_URL` to the full API base URL, including `/v1`. The example points to a server on the Docker host; Compose maps `host.docker.internal` to that host on Linux. Set `MODEL` to an ID returned by `/v1/models`, or leave it blank to use the first available model. Set `API_KEY` if the server requires a bearer token.
 
 ```sh
 docker compose build bot
 docker compose up -d bot
 ```
 
-The Compose project is named `llm-telegram`. Its bot image is `llm-telegram:local` and its SQLite data lives in the `llm-telegram_bot-data` volume, separate from the old project. Compose does not publish an Ollama port or assign fixed container names.
-
-If you run the old bot at the same time, give each bot a different Telegram token. Telegram polling with the same token from two processes will conflict.
-
-To run a separate Ollama container in the same Compose project, change `OLLAMA_BASE_URL=ollama` in `.env` and start the optional profile:
-
-```sh
-docker compose --profile bundled-ollama up --build -d
-docker compose exec ollama ollama pull llama3.2
-```
-
-Pull the model named by `INITMODEL` before chatting. The bundled Ollama model data is stored in `llm-telegram_ollama-data`. You can also point `OLLAMA_BASE_URL` at another reachable host and leave the optional profile off. Set `OLLAMA_PORT` separately; omit a scheme, port, and trailing slash from `OLLAMA_BASE_URL`.
+The Compose project is named `llm-telegram`. Its image is `llm-telegram:local`, and its SQLite database lives in the `llm-telegram_bot-data` volume. It does not launch or publish a model server. If you run another Telegram bot at the same time, give each bot a different token.
 
 ## Run without Docker
 
@@ -45,19 +42,11 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Set `OLLAMA_BASE_URL=localhost` in `.env`, then run:
-
-```sh
-python bot/run.py
-```
-
-The local SQLite database defaults to `users.db`; set `DB_PATH` to choose another path. Docker and Unraid use `/data/users.db`.
+Set `API_BASE_URL=http://localhost:8080/v1` and the Telegram variables in `.env`, then run `python bot/run.py`. The SQLite database defaults to `users.db`; set `DB_PATH` to choose another path.
 
 ## Prebuilt image and Unraid
 
-Commits on `main` publish `ghcr.io/julesdg6/llm-telegram:latest` through this repository's GitHub Actions workflow. Version tags also publish versioned tags. The workflow runs independently of the old repository.
-
-For Unraid, use [unraid/llm-telegram.xml](unraid/llm-telegram.xml). It points to this project's image and stores its database under `/mnt/user/appdata/llm-telegram`. Choose the correct `OLLAMA_BASE_URL` for your network. If Ollama runs on the Unraid host, use its IP address.
+Pushes to `main` publish `ghcr.io/julesdg6/llm-telegram:latest` for AMD64 and ARM64. Version tags publish versioned image tags. The [Unraid template](unraid/llm-telegram.xml) points to this image and stores the database in `/mnt/user/appdata/llm-telegram`. Set `API_BASE_URL` to an address reachable from your Unraid container, such as the model server's LAN IP and port followed by `/v1`.
 
 ## Configuration
 
@@ -66,18 +55,18 @@ For Unraid, use [unraid/llm-telegram.xml](unraid/llm-telegram.xml). It points to
 | `TOKEN` | Telegram bot token, required |
 | `ADMIN_IDS` | Comma-separated Telegram user IDs with admin access |
 | `USER_IDS` | Comma-separated Telegram user IDs allowed to chat |
-| `INITMODEL` | Default Ollama model |
-| `OLLAMA_BASE_URL` | Ollama host name or IP address, without scheme or port |
-| `OLLAMA_PORT` | Ollama port, default `11434` |
-| `VISION_MODEL` | Model used for photos; empty disables automatic switching |
+| `API_BASE_URL` | OpenAI-compatible API base URL, including `/v1` |
+| `API_KEY` | Optional bearer token |
+| `MODEL` | Default model ID; blank selects the first available model |
+| `VISION_MODEL` | Optional model ID for photos; blank uses the selected model |
 | `TIMEOUT` | Response timeout in seconds |
 | `GROUP_IDS` | Comma-separated group IDs whose members can use the bot |
 | `ALLOW_ALL_USERS_IN_GROUPS` | Set to `1` to allow members of any group |
 | `LOG_LEVEL` | Python log level |
 | `DB_PATH` | SQLite database path |
 
-Start a private conversation with `/start`. Use `/reset` to clear chat context, `/history` to show it, and `/pullmodel <name>` to pull a model. In a group, mention the bot or reply to one of its messages. Admins can switch or delete models, manage prompts, and manage users from the Settings button.
+Start a private conversation with `/start`. Use `/reset` to clear chat context and `/history` to show it. In a group, mention the bot or reply to one of its messages. Admins can select a model exposed by `/v1/models`, manage prompts, and manage users from Settings. Model installation and deletion are handled by your model server, outside the bot.
 
-## Attribution
+## License
 
-Original project: [rikkichy/ollama-telegram](https://github.com/rikkichy/ollama-telegram). This continuation is based on [julesdg6/ollama-telegram](https://github.com/julesdg6/ollama-telegram). See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).

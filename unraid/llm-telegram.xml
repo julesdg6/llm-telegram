@@ -8,17 +8,18 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/julesdg6/llm-telegram</Support>
   <Project>https://github.com/julesdg6/llm-telegram</Project>
-  <Overview>Telegram bot that lets you chat with your local LLM via Ollama.</Overview>
+  <Overview>Telegram bot for OpenAI-compatible chat servers.</Overview>
   <Category>Tools:</Category>
-  <Icon>https://raw.githubusercontent.com/julesdg6/llm-telegram/main/res/github/llm-telegram-readme.png</Icon>
+  <Icon>https://raw.githubusercontent.com/julesdg6/llm-telegram/main/res/github/llm-telegram-icon.png</Icon>
   <Config Name="Bot Data" Target="/data" Default="/mnt/user/appdata/llm-telegram" Mode="rw" Description="Persistent SQLite database for this bot." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/llm-telegram</Config>
   <Config Name="Database Path" Target="DB_PATH" Default="/data/users.db" Mode="" Description="SQLite database path inside the container." Type="Variable" Display="advanced" Required="false" Mask="false">/data/users.db</Config>
   <Config Name="Telegram Bot Token" Target="TOKEN" Default="" Mode="" Description="Your Telegram bot token from @BotFather." Type="Variable" Display="always" Required="true" Mask="true"></Config>
   <Config Name="Admin IDs" Target="ADMIN_IDS" Default="" Mode="" Description="Comma-separated Telegram user IDs with admin access (can change model and control the bot). Example: 1234567890,0987654321" Type="Variable" Display="always" Required="true" Mask="false"></Config>
   <Config Name="User IDs" Target="USER_IDS" Default="" Mode="" Description="Comma-separated Telegram user IDs allowed to chat with the bot. Example: 1234567890,0987654321" Type="Variable" Display="always" Required="true" Mask="false"></Config>
-  <Config Name="Initial Model" Target="INITMODEL" Default="llama2" Mode="" Description="Default Ollama model to use on startup. Example: mistral:latest" Type="Variable" Display="always" Required="false" Mask="false">llama2</Config>
-  <Config Name="Ollama Base URL" Target="OLLAMA_BASE_URL" Default="http://ollama" Mode="" Description="Base URL of your Ollama instance (no trailing slash). Use http://ollama if Ollama runs in Docker on the same network, or http://&lt;unraid-ip&gt; if Ollama uses host networking." Type="Variable" Display="always" Required="false" Mask="false">http://ollama</Config>
-  <Config Name="Ollama Port" Target="OLLAMA_PORT" Default="11434" Mode="" Description="Port your Ollama instance listens on." Type="Variable" Display="always" Required="false" Mask="false">11434</Config>
+  <Config Name="API Base URL" Target="API_BASE_URL" Default="" Mode="" Description="Full OpenAI-compatible API base URL, including /v1. Use your model server's LAN IP and port." Type="Variable" Display="always" Required="true" Mask="false"></Config>
+  <Config Name="API Key" Target="API_KEY" Default="" Mode="" Description="Optional bearer token for a protected API." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="Model" Target="MODEL" Default="" Mode="" Description="Model ID from the API's /v1/models endpoint; blank uses the first available model." Type="Variable" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="Vision Model" Target="VISION_MODEL" Default="" Mode="" Description="Optional model ID to use for photos; blank uses the selected model." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
   <Config Name="Timezone" Target="TZ" Default="UTC" Mode="" Description="Timezone for the container. Example: America/New_York" Type="Variable" Display="always" Required="false" Mask="false">UTC</Config>
   <Config Name="Group IDs" Target="GROUP_IDS" Default="" Mode="" Description="Comma-separated Telegram group/supergroup chat IDs whose members are allowed to use the bot. Example: -1001234567890,-1009876543210" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
   <Config Name="Allow All Users in Groups" Target="ALLOW_ALL_USERS_IN_GROUPS" Default="0" Mode="" Description="Set to 1 to allow all members of a group chat to use the bot without being listed in USER_IDS." Type="Variable" Display="advanced" Required="false" Mask="false">0</Config>

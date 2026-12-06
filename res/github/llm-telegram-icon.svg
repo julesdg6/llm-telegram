@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="LLM Telegram icon">
+  <rect width="512" height="512" rx="112" fill="#4f46e5"/>
+  <path d="M102 146c0-26 21-47 47-47h214c26 0 47 21 47 47v167c0 26-21 47-47 47H220l-88 62v-62c-18-7-30-24-30-47V146Z" fill="#fff"/>
+  <circle cx="185" cy="230" r="20" fill="#4f46e5"/>
+  <circle cx="256" cy="230" r="20" fill="#4f46e5"/>
+  <circle cx="327" cy="230" r="20" fill="#4f46e5"/>
+</svg>

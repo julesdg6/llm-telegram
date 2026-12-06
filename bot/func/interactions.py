@@ -8,7 +8,6 @@ from aiogram import types
 from aiohttp import ClientTimeout
 from asyncio import Lock
 from functools import wraps
-from urllib.parse import urlparse
 from dotenv import load_dotenv
 load_dotenv()
 db_path = os.getenv("DB_PATH", "users.db")
@@ -16,11 +15,9 @@ token = os.getenv("TOKEN")
 allowed_ids = list(map(int, filter(None, os.getenv("USER_IDS", "").split(","))))
 admin_ids = list(map(int, filter(None, os.getenv("ADMIN_IDS", "").split(","))))
 group_ids = list(map(int, filter(None, os.getenv("GROUP_IDS", "").split(","))))
-vision_model = os.getenv("VISION_MODEL", "llama3.2-vision")
-ollama_base_url = os.getenv("OLLAMA_BASE_URL")
-if ollama_base_url and "://" in ollama_base_url:
-    ollama_base_url = urlparse(ollama_base_url).hostname
-ollama_port = os.getenv("OLLAMA_PORT", "11434")
+vision_model = os.getenv("VISION_MODEL", "")
+api_base_url = os.getenv("API_BASE_URL", "http://localhost:8080/v1").rstrip("/")
+api_key = os.getenv("API_KEY", "")
 log_level_str = os.getenv("LOG_LEVEL", "INFO")
 allow_all_users_in_groups = bool(int(os.getenv("ALLOW_ALL_USERS_IN_GROUPS", "0")))
 log_levels = list(logging._levelToName.values())
@@ -31,35 +28,8 @@ else:
     log_level = logging.getLevelName(log_level_str)
 logging.basicConfig(level=log_level)
 
-async def manage_model(action: str, model_name: str):
-    async with aiohttp.ClientSession() as session:
-        url = f"http://{ollama_base_url}:{ollama_port}/api/{action}"
-        
-        if action == "pull":
-            # Use the exact payload structure from the curl example
-            data = json.dumps({"name": model_name})
-            headers = {
-                'Content-Type': 'application/json'
-            }
-            logging.info(f"Pulling model: {model_name}")
-            logging.info(f"Request URL: {url}")
-            logging.info(f"Request Payload: {data}")
-            
-            async with session.post(url, data=data, headers=headers) as response:
-                logging.info(f"Pull model response status: {response.status}")
-                response_text = await response.text()
-                logging.info(f"Pull model response text: {response_text}")
-                return response
-        elif action == "delete":
-            data = json.dumps({"name": model_name})
-            headers = {
-                'Content-Type': 'application/json'
-            }
-            async with session.delete(url, data=data, headers=headers) as response:
-                return response
-        else:
-            logging.error(f"Unsupported model management action: {action}")
-            return None
+def api_headers():
+    return {"Authorization": f"Bearer {api_key}"} if api_key else {}
 
 def add_system_prompt(user_id, prompt, is_global):
     conn = sqlite3.connect(db_path)
@@ -97,74 +67,52 @@ def delete_ystem_prompt(prompt_id):
 
 async def model_list():
     async with aiohttp.ClientSession() as session:
-        url = f"http://{ollama_base_url}:{ollama_port}/api/tags"
-        async with session.get(url) as response:
-            if response.status == 200:
-                data = await response.json()
-                return data["models"]
-            else:
-                return []
+        async with session.get(f"{api_base_url}/models", headers=api_headers()) as response:
+            response.raise_for_status()
+            data = await response.json()
+            return [model["id"] for model in data.get("data", [])]
 
-async def get_available_vision_model():
-    """Return the configured vision model name if it is available in Ollama, else None."""
-    if not vision_model:
-        return None
-    models = await model_list()
-    available_names = [m["name"] for m in models]
-    for name in available_names:
-        if name == vision_model or name.startswith(vision_model + ":"):
-            return name
-    return None
+def request_messages(messages):
+    """Convert the current photo to OpenAI-style content without retaining image data."""
+    result = []
+    for message in messages:
+        content = message.get("content") or ""
+        images = message.get("images") or []
+        if images:
+            content = [{"type": "text", "text": content}] + [
+                {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image}"}}
+                for image in images
+            ]
+        result.append({"role": message["role"], "content": content})
+    return result
 
-async def generate(payload: dict, modelname: str, prompt: str):
+async def generate(payload: dict, modelname: str):
     client_timeout = ClientTimeout(total=int(timeout))
     async with aiohttp.ClientSession(timeout=client_timeout) as session:
-        url = f"http://{ollama_base_url}:{ollama_port}/api/chat"
-
-        # Prepare the payload according to Ollama API specification
-        ollama_payload = {
+        url = f"{api_base_url}/chat/completions"
+        request_payload = {
             "model": modelname,
-            "messages": payload.get("messages", []),
-            "stream": payload.get("stream", True)
+            "messages": request_messages(payload.get("messages", [])),
+            "stream": True,
         }
-
         try:
-            logging.info(f"Sending request to Ollama API: {url}")
-            # Log payload without image data to avoid flooding logs with base64 content
-            log_payload = {
-                "model": ollama_payload.get("model"),
-                "stream": ollama_payload.get("stream"),
-                "messages": [
-                    {k: (f"[{len(v)} image(s)]" if k == "images" and isinstance(v, list) else v) for k, v in msg.items()}
-                    if "images" in msg else msg
-                    for msg in ollama_payload.get("messages", [])
-                ],
-            }
-            logging.info(f"Payload: {json.dumps(log_payload, indent=2)}")
-
-            async with session.post(url, json=ollama_payload) as response:
-                if response.status != 200:
-                    error_text = await response.text()
-                    logging.error(f"API Error: {response.status} - {error_text}")
-                    raise aiohttp.ClientResponseError(
-                        request_info=response.request_info,
-                        history=response.history,
-                        status=response.status,
-                        message=f"API Error: {error_text}"
-                    )
-
-                buffer = b""
-                async for chunk in response.content.iter_any():
-                    buffer += chunk
-                    while b"\n" in buffer:
-                        line, buffer = buffer.split(b"\n", 1)
-                        line = line.strip()
-                        if line:
-                            try:
-                                yield json.loads(line)
-                            except json.JSONDecodeError as e:
-                                logging.error(f"JSON Decode Error: {e}")
-                                logging.error(f"Problematic line: {line}")
+            logging.info("Requesting model %s from %s with %d messages", modelname, url, len(request_payload["messages"]))
+            async with session.post(url, json=request_payload, headers=api_headers()) as response:
+                response.raise_for_status()
+                async for line in response.content:
+                    line = line.decode("utf-8").strip()
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].lstrip()
+                    if data == "[DONE]":
+                        break
+                    event = json.loads(data)
+                    if event.get("error"):
+                        raise RuntimeError(str(event["error"]))
+                    for choice in event.get("choices", []):
+                        content = choice.get("delta", {}).get("content")
+                        if content:
+                            yield content
 
         except aiohttp.ClientError as e:
             logging.error(f"Client Error during request: {e}")

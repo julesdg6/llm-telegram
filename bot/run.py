@@ -22,7 +22,6 @@ start_kb.row(
 )
 settings_kb.row(
     types.InlineKeyboardButton(text="🔄 Switch LLM", callback_data="switchllm"),
-    types.InlineKeyboardButton(text="🗑️ Delete LLM", callback_data="delete_model"),
 )
 settings_kb.row(
     types.InlineKeyboardButton(text="📋 Select System Prompt", callback_data="select_prompt"),
@@ -36,14 +35,13 @@ commands = [
     types.BotCommand(command="start", description="Start"),
     types.BotCommand(command="reset", description="Reset Chat"),
     types.BotCommand(command="history", description="Look through messages"),
-    types.BotCommand(command="pullmodel", description="Pull a model from Ollama"),
     types.BotCommand(command="addglobalprompt", description="Add a global prompt"),
     types.BotCommand(command="addprivateprompt", description="Add a private prompt"),
 ]
 
 ACTIVE_CHATS = {}
 ACTIVE_CHATS_LOCK = contextLock()
-modelname = os.getenv("INITMODEL")
+modelname = os.getenv("MODEL", "")
 mention = None
 selected_prompt_id = None  # Variable to store the selected prompt ID
 CHAT_TYPE_GROUP = "group"
@@ -159,19 +157,6 @@ async def add_private_prompt_handler(message: Message):
     else:
         await message.answer("Please provide a prompt text to add.")
 
-@dp.message(Command("pullmodel"))
-async def pull_model_handler(message: Message) -> None:
-    model_name = message.text.split(maxsplit=1)[1] if len(message.text.split()) > 1 else None  # Get the model name from the command arguments
-    logging.info(f"Downloading {model_name}")
-    if model_name:
-        response = await manage_model("pull", model_name)
-        if response.status == 200:
-            await message.answer(f"Model '{model_name}' is being pulled.")
-        else:
-            await message.answer(f"Failed to pull model '{model_name}': {response.reason}")
-    else:
-        await message.answer("Please provide a model name to pull.")
-
 @dp.callback_query(lambda query: query.data == "settings")
 async def settings_callback_handler(query: types.CallbackQuery):
     await bot.send_message(
@@ -186,37 +171,31 @@ async def settings_callback_handler(query: types.CallbackQuery):
 async def switchllm_callback_handler(query: types.CallbackQuery):
     models = await model_list()
     switchllm_builder = InlineKeyboardBuilder()
-    for model in models:
-        modelname = model["name"]
-        modelfamilies = ""
-        if model["details"]["families"]:
-            modelicon = {"llama": "🦙", "clip": "📷"}
-            try:
-                modelfamilies = "".join(
-                    [modelicon[family] for family in model["details"]["families"]]
-                )
-            except KeyError as e:
-                modelfamilies = f"✨"
+    for index, name in enumerate(models):
         switchllm_builder.row(
             types.InlineKeyboardButton(
-                text=f"{modelname} {modelfamilies}", callback_data=f"model_{modelname}"
+                text=name, callback_data=f"model_{index}"
             )
         )
     await query.message.edit_text(
-        f"{len(models)} models available.\n🦙 = Regular\n🦙📷 = Multimodal", reply_markup=switchllm_builder.as_markup(),
+        f"{len(models)} models available.", reply_markup=switchllm_builder.as_markup(),
     )
 
 @dp.callback_query(lambda query: query.data.startswith("model_"))
 async def model_callback_handler(query: types.CallbackQuery):
     global modelname
-    global modelfamily
-    modelname = query.data.split("model_")[1]
+    models = await model_list()
+    index = int(query.data.removeprefix("model_"))
+    if index >= len(models):
+        await query.answer("Model list changed. Open Settings again.")
+        return
+    modelname = models[index]
     await query.answer(f"Chosen model: {modelname}")
 
 @dp.callback_query(lambda query: query.data == "about")
 @perms_admins
 async def about_callback_handler(query: types.CallbackQuery):
-    dotenv_model = os.getenv("INITMODEL")
+    dotenv_model = os.getenv("MODEL") or "(first available model)"
     global modelname
     await bot.send_message(
         chat_id=query.message.chat.id,
@@ -292,44 +271,20 @@ async def delete_prompt_confirm_handler(query: types.CallbackQuery):
     delete_ystem_prompt(prompt_id)
     await query.answer(f"Deleted prompt ID: {prompt_id}")
 
-@dp.callback_query(lambda query: query.data == "delete_model")
-async def delete_model_callback_handler(query: types.CallbackQuery):
-    models = await model_list()
-    delete_model_kb = InlineKeyboardBuilder()
-    for model in models:
-        modelname = model["name"]
-        delete_model_kb.row(
-            types.InlineKeyboardButton(
-                text=modelname, callback_data=f"delete_model_{modelname}"
-            )
-        )
-    await query.message.edit_text(
-        f"{len(models)} models available for deletion.", reply_markup=delete_model_kb.as_markup()
-    )
-
-@dp.callback_query(lambda query: query.data.startswith("delete_model_"))
-async def delete_model_confirm_handler(query: types.CallbackQuery):
-    modelname = query.data.split("delete_model_")[1]
-    response = await manage_model("delete", modelname)
-    if response.status == 200:
-        await query.answer(f"Deleted model: {modelname}")
-    else:
-        await query.answer(f"Failed to delete model: {modelname}")
-
 @dp.message()
 @perms_allowed
 async def handle_message(message: types.Message):
     await get_bot_info()
     
     if message.chat.type == "private":
-        await ollama_request(message)
+        await llm_request(message)
         return
 
     if await is_mentioned_in_group_or_supergroup(message):
         thread = await collect_message_thread(message)
         prompt = format_thread_for_prompt(thread)
         
-        await ollama_request(message, prompt)
+        await llm_request(message, prompt)
 
 async def is_mentioned_in_group_or_supergroup(message: types.Message):
     if message.chat.type not in ["group", "supergroup"]:
@@ -419,24 +374,19 @@ async def add_prompt_to_active_chats(message, prompt, image_base64, modelname, s
             "stream": True,
         }
 
-async def handle_response(message, response_data, full_response, active_modelname=None):
+async def handle_response(message, full_response, active_modelname=None):
     full_response_stripped = full_response.strip()
     if full_response_stripped == "":
         return
-    if response_data.get("done"):
-        display_model = active_modelname if active_modelname else modelname
-        text = f"{full_response_stripped}\n\n⚙️ {display_model}\nGenerated in {response_data.get('total_duration') / 1e9:.2f}s."
-        await send_response(message, text)
-        async with ACTIVE_CHATS_LOCK:
-            if ACTIVE_CHATS.get(message.from_user.id) is not None:
-                ACTIVE_CHATS[message.from_user.id]["messages"].append(
-                    {"role": "assistant", "content": full_response_stripped}
-                )
-        logging.info(
-            f"[Response]: '{full_response_stripped}' for {message.from_user.first_name} {message.from_user.last_name}"
-        )
-        return True
-    return False
+    display_model = active_modelname if active_modelname else modelname
+    await send_response(message, f"{full_response_stripped}\n\n⚙️ {display_model}")
+    async with ACTIVE_CHATS_LOCK:
+        if ACTIVE_CHATS.get(message.from_user.id) is not None:
+            ACTIVE_CHATS[message.from_user.id]["messages"].append(
+                {"role": "assistant", "content": full_response_stripped}
+            )
+    logging.info("Response sent for user %s", message.from_user.id)
+    return True
 
 async def send_response(message, text):
     # A negative message.chat.id is a group message
@@ -462,7 +412,8 @@ async def send_response(message, text):
                 text=text,
             )
 
-async def ollama_request(message: types.Message, prompt: str = None):
+async def llm_request(message: types.Message, prompt: str = None):
+    global modelname
     try:
         full_response = ""
         await bot.send_chat_action(message.chat.id, "typing")
@@ -470,20 +421,16 @@ async def ollama_request(message: types.Message, prompt: str = None):
         
         # Determine the prompt
         if prompt is None:
-            prompt = message.text or message.caption
+            prompt = message.text or message.caption or ""
 
-        # Use the vision model when an image is present and the model is available
-        active_modelname = modelname
-        if image_base64:
-            available_vision = await get_available_vision_model()
-            if available_vision:
-                active_modelname = available_vision
-                logging.info(f"Using vision model: {active_modelname} for image processing")
-            else:
-                logging.warning(
-                    f"Image sent but vision model '{vision_model}' is not available in Ollama. "
-                    f"Falling back to {modelname}."
-                )
+        active_modelname = vision_model if image_base64 and vision_model else modelname
+        if not active_modelname:
+            models = await model_list()
+            if not models:
+                raise RuntimeError("No models available from the configured API")
+            active_modelname = models[0]
+            if not modelname and not image_base64:
+                modelname = active_modelname
 
         # Retrieve and prepare system prompt if selected
         system_prompt = None
@@ -506,28 +453,21 @@ async def ollama_request(message: types.Message, prompt: str = None):
         await add_prompt_to_active_chats(message, prompt, image_base64, active_modelname, system_prompt)
         
         logging.info(
-            f"[OllamaAPI]: Processing '{prompt}' for {message.from_user.first_name} {message.from_user.last_name}"
+            "Processing request for user %s with model %s", message.from_user.id, active_modelname
         )
         
         # Get the payload from active chats
         payload = ACTIVE_CHATS.get(message.from_user.id)
         
         # Generate response
-        async for response_data in generate(payload, active_modelname, prompt):
-            msg = response_data.get("message")
-            if msg is None:
-                continue
-            chunk = msg.get("content", "")
+        async for chunk in generate(payload, active_modelname):
             full_response += chunk
-
-            if any([c in chunk for c in ".\n!?"]) or response_data.get("done"):
-                if await handle_response(message, response_data, full_response, active_modelname):
-                    save_chat_message(message.from_user.id, "assistant", full_response)
-                    break
+        if await handle_response(message, full_response, active_modelname):
+            save_chat_message(message.from_user.id, "assistant", full_response)
 
     except Exception as e:
         tb = traceback.format_exc()
-        logging.error(f"-----\n[OllamaAPI-ERR] CAUGHT FAULT!\n{tb}\n-----")
+        logging.error("LLM request failed:\n%s", tb)
         if message.from_user.id in admin_ids:
             await bot.send_message(
                 chat_id=message.chat.id,

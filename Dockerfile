@@ -2,19 +2,17 @@ FROM python:3.12-alpine
 
 LABEL \
   org.opencontainers.image.title="llm-telegram" \
-  org.opencontainers.image.description="Telegram bot that lets you chat with your local LLM via Ollama" \
+  org.opencontainers.image.description="Telegram bot for OpenAI-compatible chat servers" \
   org.opencontainers.image.source="https://github.com/julesdg6/llm-telegram"
 
 ARG APPHOMEDIR=code
 ARG USERNAME=user
 ARG USER_UID=1001
 ARG USER_GID=1001
-ARG PYTHONPATH_=${APPHOMEDIR}
 
 WORKDIR /${APPHOMEDIR}
 
 COPY requirements.txt requirements.txt
-COPY ./bot /${APPHOMEDIR}
 
 # Configure app home directory
 RUN \
@@ -29,6 +27,8 @@ RUN \
     && python -m pip install --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt \
     && apk del --no-cache gcc g++
+
+COPY --chown=${USERNAME}:${USERNAME} ./bot /${APPHOMEDIR}
 
 USER ${USERNAME}
 

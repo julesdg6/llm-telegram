@@ -13,13 +13,5 @@ services:
     volumes:
       - bot-data:/data
 
-  ollama:
-    profiles: [bundled-ollama]
-    image: ollama/ollama:latest
-    restart: unless-stopped
-    volumes:
-      - ollama-data:/root/.ollama
-
 volumes:
   bot-data:
-  ollama-data:
