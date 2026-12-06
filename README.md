@@ -23,6 +23,8 @@ docker compose up -d bot
 
 The Compose project is named `llm-telegram`. Its bot image is `llm-telegram:local` and its SQLite data lives in the `llm-telegram_bot-data` volume, separate from the old project. Compose does not publish an Ollama port or assign fixed container names.
 
+If you run the old bot at the same time, give each bot a different Telegram token. Telegram polling with the same token from two processes will conflict.
+
 To run a separate Ollama container in the same Compose project, change `OLLAMA_BASE_URL=ollama` in `.env` and start the optional profile:
 
 ```sh
